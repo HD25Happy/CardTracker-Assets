@@ -1,0 +1,43 @@
+name: Card Tracker index
+
+# Rebuilds cardtracker-index.json, the small search list the Card Tracker app
+# downloads, whenever all_cards.json changes.
+on:
+  push:
+    branches: [main]
+    paths: [all_cards.json, tools/build-cardtracker-index.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      # The pictures are many gigabytes, so check out only what the index needs.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            all_cards.json
+            cardtracker-index.json
+            tools
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build index
+        run: node tools/build-cardtracker-index.mjs
+
+      - name: Commit it if it changed
+        run: |
+          git add cardtracker-index.json
+          if git diff --cached --quiet; then echo "Index is up to date."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898799+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Rebuild Card Tracker index"
+          git push
